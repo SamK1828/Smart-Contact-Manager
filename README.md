@@ -1,6 +1,6 @@
 # Smart Contact Manager
 
-A Spring Boot web application for keeping a private, account-scoped contact list.
+A contact manager with a React and Tailwind CSS frontend and a Spring Boot JSON API. Run the frontend and backend as separate applications during development.
 
 ## Features
 
@@ -11,8 +11,9 @@ A Spring Boot web application for keeping a private, account-scoped contact list
 - Mark favorites and sort contacts by name or recency
 - Organize contacts with comma-separated tags
 - Profile details and password settings
-- Responsive Thymeleaf interface
-- CSRF protection and per-account contact ownership checks
+- Responsive React and Tailwind CSS interface
+- Spring Boot JSON API with session authentication and CSRF protection
+- Per-account contact ownership checks
 
 Image uploads, pagination, and administrative tools are not included in this MVP.
 
@@ -20,27 +21,64 @@ Image uploads, pagination, and administrative tools are not included in this MVP
 
 - Java 24
 - MySQL
+- Node.js 22+ and npm
+
+## Architecture
+
+- The Spring Boot backend provides the REST API, session authentication, CSRF protection, and database access on port `8282`.
+- The React frontend runs on the Vite development server at `http://127.0.0.1:5173`.
+- Vite proxies `/api`, `/do_login`, and `/logout` to the backend. The browser uses the Vite URL; no local CORS configuration is needed.
+- Maven starts and tests the backend only. It does not install or build the frontend.
 
 ## Run locally
 
-From the repository root, enter the Maven project:
+Start MySQL and create the `smartcontactmanager` database if it does not already exist. The backend defaults to `localhost:3307`, database `smartcontactmanager`, user `root`, an empty password, and Hibernate schema mode `update`. You can override these settings with environment variables.
+
+### 1. Start the backend
+
+From the repository root, open a PowerShell terminal:
 
 ```powershell
-cd smartcontactmanager
-```
-
-Set the connection settings for your local MySQL instance. The defaults use port `3307`, database `smartcontactmanager`, user `root`, and a blank password; override them as appropriate:
-
-```powershell
+Set-Location .\smartcontactmanager
 $env:DB_URL = "jdbc:mysql://localhost:3307/smartcontactmanager?serverTimezone=UTC"
-$env:DB_USERNAME = "your_mysql_username"
-$env:DB_PASSWORD = "your_mysql_password"
+$env:DB_USERNAME = "root"
+$securePassword = Read-Host "MySQL password" -AsSecureString
+$env:DB_PASSWORD = (New-Object System.Net.NetworkCredential('', $securePassword)).Password
+$env:DDL_AUTO = "update"
 .\mvnw.cmd spring-boot:run
 ```
 
-On macOS or Linux, use `./mvnw spring-boot:run` after setting the same environment variables.
+Leave this terminal running. The backend listens on port `8282`. Its root URL (`http://localhost:8282/`) returns backend status information; it does not serve the React UI. The `update` schema mode creates missing tables while preserving existing tables and records. Use your own MySQL URL or username if they differ from the defaults.
 
-The app is available at [http://localhost:8282](http://localhost:8282). The development schema is synchronized by Hibernate. For a production database, manage schema migrations separately and set `DDL_AUTO=validate`.
+### 2. Start the frontend
+
+Open a second terminal at the repository root. Install frontend dependencies (first run only), then start Vite:
+
+```powershell
+Set-Location .\smartcontactmanager\frontend
+npm ci
+npm run dev
+```
+
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Keep both terminals running while using the app. Vite forwards API, login, and logout requests to the backend on port `8282`.
+
+#### Start from VS Code tasks
+
+You can start the same servers separately using **Terminal → Run Task…**:
+
+1. Select **Backend: Spring Boot API** and enter the MySQL password when prompted. The password is not saved in the workspace.
+2. Select **Frontend: Vite dev server**.
+
+To stop a server, press **Ctrl+C** in its terminal.
+
+### Build the frontend separately
+
+```powershell
+Set-Location .\smartcontactmanager\frontend
+npm run build
+```
+
+The generated site is written to `frontend/dist`. It is not copied into or served by Spring Boot. For production, host the frontend separately and route its API requests to the backend. Manage production database schema migrations separately and set `DDL_AUTO=validate`.
 
 ## Run tests
 
@@ -57,12 +95,14 @@ Tests use an in-memory H2 database and do not require a local MySQL server.
 smartcontactmanager/
   src/main/java/com/smart/
     config/       Spring Security and user authentication
-    controller/   Web routes
+    controller/   JSON API and backend status route
     dao/          Spring Data repositories
     models/       Persistence models and form objects
     service/      Contact ownership and operations
   src/main/resources/
-    static/       CSS, JavaScript, and images
-    templates/    Thymeleaf pages
+    static/       Backend static resources
   src/test/       Application and behavior tests
+  frontend/
+    src/          React and TypeScript application
+    dist/         Built frontend (generated)
 ```

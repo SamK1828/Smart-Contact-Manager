@@ -8,6 +8,10 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
+import org.springframework.http.HttpStatus;
 
 @Configuration
 public class MyConfig {
@@ -26,9 +30,14 @@ public class MyConfig {
             throws Exception {
         return http
                 .authenticationManager(authenticationManager)
+                .csrf(csrf -> {
+                    HttpSessionCsrfTokenRepository csrfTokenRepository = new HttpSessionCsrfTokenRepository();
+                    csrfTokenRepository.setHeaderName("X-CSRF-TOKEN");
+                    csrf.csrfTokenRepository(csrfTokenRepository)
+                            .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler());
+                })
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/", "/about", "/signup", "/do_register", "/login", "/css/**", "/js/**",
-                                "/img/**")
+                        .requestMatchers("/", "/api/csrf", "/api/auth/register")
                         .permitAll()
                         .anyRequest().authenticated())
                 .formLogin(form -> form
@@ -36,11 +45,16 @@ public class MyConfig {
                         .loginProcessingUrl("/do_login")
                         .usernameParameter("email")
                         .passwordParameter("password")
-                        .defaultSuccessUrl("/user/dashboard", true)
-                        .failureUrl("/login?error"))
+                        .successHandler((request, response, authentication) ->
+                                response.setStatus(HttpStatus.NO_CONTENT.value()))
+                        .failureHandler((request, response, exception) ->
+                                response.sendError(HttpStatus.UNAUTHORIZED.value())))
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .logout(logout -> logout
                         .logoutUrl("/logout")
-                        .logoutSuccessUrl("/login?logout")
+                        .logoutSuccessHandler((request, response, authentication) ->
+                                response.setStatus(HttpStatus.NO_CONTENT.value()))
                         .invalidateHttpSession(true)
                         .deleteCookies("JSESSIONID"))
                 .build();

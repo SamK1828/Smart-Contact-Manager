@@ -12,6 +12,53 @@
                 "cwd": "${workspaceFolder}\\smartcontactmanager"
             },
             "problemMatcher": []
+        },
+        {
+            "label": "Backend: Spring Boot API",
+            "type": "shell",
+            "command": "${workspaceFolder}\\smartcontactmanager\\mvnw.cmd",
+            "args": [
+                "spring-boot:run"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}\\smartcontactmanager",
+                "env": {
+                    "DB_URL": "jdbc:mysql://localhost:3307/smartcontactmanager?serverTimezone=UTC",
+                    "DB_USERNAME": "root",
+                    "DB_PASSWORD": "${input:mysqlPassword}",
+                    "DDL_AUTO": "update"
+                }
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "panel": "dedicated",
+                "reveal": "always"
+            }
+        },
+        {
+            "label": "Frontend: Vite dev server",
+            "type": "shell",
+            "command": "npm.cmd",
+            "args": [
+                "run",
+                "dev"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}\\smartcontactmanager\\frontend"
+            },
+            "problemMatcher": [],
+            "presentation": {
+                "panel": "dedicated",
+                "reveal": "always"
+            }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "mysqlPassword",
+            "type": "promptString",
+            "description": "MySQL password",
+            "password": true
         }
     ]
 }
