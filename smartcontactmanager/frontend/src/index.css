@@ -34,3 +34,13 @@ a {
   color: #103c32;
   background: #c9eadb;
 }
+
+@layer components {
+  .field-control {
+    @apply block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 transition;
+  }
+
+  .field-control:focus {
+    @apply border-emerald-700 outline-none ring-4 ring-emerald-100;
+  }
+}

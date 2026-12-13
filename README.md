@@ -17,6 +17,33 @@ A contact manager with a React and Tailwind CSS frontend and a Spring Boot JSON 
 
 Image uploads, pagination, and administrative tools are not included in this MVP.
 
+## Screenshots
+
+The screenshots below show the main public, contact-management, and account pages in a desktop landscape layout. The registration image is taller to show the complete form. Contact details and account information shown are fictional demo data.
+
+<table>
+  <tr>
+    <td align="center"><strong>Landing page</strong><br><img src="docs/screenshots/landing.png" alt="Smart Contacts landing page" width="480"></td>
+    <td align="center"><strong>About</strong><br><img src="docs/screenshots/about.png" alt="About Smart Contacts page" width="480"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Sign in</strong><br><img src="docs/screenshots/login.png" alt="Sign-in page" width="480"></td>
+    <td align="center"><strong>Create account</strong><br><img src="docs/screenshots/signup.png" alt="Account registration page" width="480"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Contacts</strong><br><img src="docs/screenshots/contacts.png" alt="Contact list with fictional demo contacts" width="480"></td>
+    <td align="center"><strong>Add a contact</strong><br><img src="docs/screenshots/add-contact.png" alt="Add contact form" width="480"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Edit a contact</strong><br><img src="docs/screenshots/edit-contact.png" alt="Edit contact form with fictional demo data" width="480"></td>
+    <td align="center"><strong>Profile</strong><br><img src="docs/screenshots/profile.png" alt="Profile page" width="480"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Settings</strong><br><img src="docs/screenshots/settings.png" alt="Password settings page" width="480"></td>
+    <td></td>
+  </tr>
+</table>
+
 ## Requirements
 
 - Java 24
@@ -82,12 +109,26 @@ The generated site is written to `frontend/dist`. It is not copied into or serve
 
 ## Run tests
 
+### Backend
+
 ```powershell
 cd smartcontactmanager
 .\mvnw.cmd test
 ```
 
 Tests use an in-memory H2 database and do not require a local MySQL server.
+
+### Frontend
+
+```powershell
+cd smartcontactmanager\frontend
+npm ci
+npm test
+npm run typecheck
+npm run build
+```
+
+The frontend tests cover auth recovery and failed contact/profile loading states.
 
 ## Project layout
 

@@ -145,6 +145,17 @@ class SmartcontactmanagerApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].contactName").value("Jordan"));
 
+        mockMvc.perform(get("/api/contacts")
+                        .session(ownerSession)
+                        .param("q", "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/contacts")
+                        .session(ownerSession)
+                        .param("tag", "_"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
         mockMvc.perform(get("/api/contacts/{id}", contactId).session(otherSession))
                 .andExpect(status().isNotFound());
 

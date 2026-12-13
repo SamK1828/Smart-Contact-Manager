@@ -47,6 +47,7 @@ import type { ApiError, Contact, ContactForm, User } from "./types";
 type AuthContextValue = {
   user: User | null;
   loading: boolean;
+  authError: string;
   refreshAuth: () => Promise<User | null>;
   setUser: (user: User | null) => void;
 };
@@ -64,18 +65,23 @@ function useAuth(): AuthContextValue {
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState("");
 
   const refreshAuth = useCallback(async () => {
+    setLoading(true);
+    setAuthError("");
     try {
       await refreshCsrfToken();
       const currentUser = await api.currentUser();
       setUser(currentUser);
       return currentUser;
     } catch (error) {
-      if ((error as ApiError).status !== 401) {
-        console.error("Could not load the current account.", error);
+      if ((error as ApiError).status === 401) {
+        setUser(null);
+        return null;
       }
-      setUser(null);
+      console.error("Could not load the current account.", error);
+      setAuthError("The backend could not verify your session. Check that it is running, then retry.");
       return null;
     } finally {
       setLoading(false);
@@ -87,24 +93,30 @@ function App() {
   }, [refreshAuth]);
 
   const auth = useMemo(
-    () => ({ user, loading, refreshAuth, setUser }),
-    [user, loading, refreshAuth],
+    () => ({ user, loading, authError, refreshAuth, setUser }),
+    [user, loading, authError, refreshAuth],
   );
 
   return (
     <AuthContext.Provider value={auth}>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/contacts" element={<RequireAuth><AppShell><ContactsPage /></AppShell></RequireAuth>} />
-        <Route path="/contacts/new" element={<RequireAuth><AppShell><ContactEditor /></AppShell></RequireAuth>} />
-        <Route path="/contacts/:contactId/edit" element={<RequireAuth><AppShell><ContactEditor /></AppShell></RequireAuth>} />
-        <Route path="/profile" element={<RequireAuth><AppShell><ProfilePage /></AppShell></RequireAuth>} />
-        <Route path="/settings" element={<RequireAuth><AppShell><SettingsPage /></AppShell></RequireAuth>} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      {loading ? <LoadingScreen /> : authError
+        ? <LoadFailure
+            title="Couldn't verify your session"
+            message={authError}
+            onRetry={() => void refreshAuth()}
+          />
+        : <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/contacts" element={<RequireAuth><AppShell><ContactsPage /></AppShell></RequireAuth>} />
+            <Route path="/contacts/new" element={<RequireAuth><AppShell><ContactEditor /></AppShell></RequireAuth>} />
+            <Route path="/contacts/:contactId/edit" element={<RequireAuth><AppShell><ContactEditor /></AppShell></RequireAuth>} />
+            <Route path="/profile" element={<RequireAuth><AppShell><ProfilePage /></AppShell></RequireAuth>} />
+            <Route path="/settings" element={<RequireAuth><AppShell><SettingsPage /></AppShell></RequireAuth>} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>}
     </AuthContext.Provider>
   );
 }
@@ -411,6 +423,7 @@ function ContactsPage() {
   const [sort, setSort] = useState(searchParams.get("sort") === "recent" ? "recent" : "name");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const location = useLocation();
   const [notice, setNotice] = useState((location.state as { notice?: string } | null)?.notice ?? "");
   const navigate = useNavigate();
@@ -425,10 +438,11 @@ function ContactsPage() {
   const loadContacts = useCallback(async () => {
     setBusy(true);
     setError("");
+    setLoadError("");
     try {
       setContacts(await api.contacts(new URLSearchParams(filterKey)));
     } catch (cause) {
-      setError((cause as Error).message);
+      setLoadError((cause as Error).message);
     } finally {
       setBusy(false);
     }
@@ -497,8 +511,9 @@ function ContactsPage() {
         {filtered && <button className="text-sm font-semibold text-emerald-800 hover:underline" onClick={() => { setSearchParams({}); setNotice(""); }} type="button">Clear filters</button>}
       </div>
       {busy ? <div className="grid min-h-48 place-items-center"><LoaderCircle className="animate-spin text-emerald-800" size={26} /></div>
-        : contacts.length === 0 ? <EmptyContacts filtered={filtered} onAdd={() => navigate("/contacts/new")} />
-          : <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{contacts.map((contact) => <ContactCard key={contact.id} contact={contact} onFavorite={() => void toggleFavorite(contact)} onEdit={() => navigate(`/contacts/${contact.id}/edit`)} onDelete={() => void deleteContact(contact)} />)}</div>}
+        : loadError ? <LoadFailure message={loadError} onRetry={() => void loadContacts()} />
+          : contacts.length === 0 ? <EmptyContacts filtered={filtered} onAdd={() => navigate("/contacts/new")} />
+            : <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{contacts.map((contact) => <ContactCard key={contact.id} contact={contact} onFavorite={() => void toggleFavorite(contact)} onEdit={() => navigate(`/contacts/${contact.id}/edit`)} onDelete={() => void deleteContact(contact)} />)}</div>}
     </div>
   );
 }
@@ -551,11 +566,15 @@ function ContactEditor() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(editing);
+  const [loadError, setLoadError] = useState("");
+  const [reloadCount, setReloadCount] = useState(0);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!contactId) return;
     let active = true;
+    setLoading(true);
+    setLoadError("");
     api.contact(contactId).then((contact) => {
       if (active) {
         setForm({
@@ -567,10 +586,10 @@ function ContactEditor() {
           tags: contact.tags ?? "",
         });
       }
-    }).catch((cause: Error) => { if (active) setError(cause.message); })
+    }).catch((cause: Error) => { if (active) setLoadError(cause.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [contactId]);
+  }, [contactId, reloadCount]);
 
   function setValue(field: keyof ContactForm, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -595,6 +614,7 @@ function ContactEditor() {
   }
 
   if (loading) return <LoadingScreen />;
+  if (loadError) return <LoadFailure message={loadError} onRetry={() => setReloadCount((count) => count + 1)} />;
   return (
     <div className="mx-auto max-w-3xl">
       <Link to="/contacts" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-emerald-800"><ArrowLeft size={17} />Back to contacts</Link>
@@ -627,11 +647,23 @@ function ProfilePage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [reloadCount, setReloadCount] = useState(0);
   const [notice, setNotice] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   useEffect(() => {
-    api.profile().then(setProfile).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+    api.profile().then((value) => {
+      if (active) setProfile(value);
+    }).catch((cause: Error) => {
+      if (active) setLoadError(cause.message);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [reloadCount]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!profile) return;
@@ -651,6 +683,12 @@ function ProfilePage() {
     }
   }
   if (loading) return <LoadingScreen />;
+  if (loadError || !profile) {
+    return <LoadFailure
+      message={loadError || "Profile information was not returned by the backend."}
+      onRetry={() => setReloadCount((count) => count + 1)}
+    />;
+  }
   return <div className="mx-auto max-w-3xl"><PageIntro eyebrow="Your account" title="Profile" subtitle="Keep your account details up to date." /><div className="mt-7 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-9"><form className="space-y-5" onSubmit={submit}><Field label="Name" value={profile?.name ?? ""} onChange={(value) => setProfile((current) => current ? { ...current, name: value } : current)} error={fieldErrors.name} required minLength={2} maxLength={60} /><Field label="Email address" value={profile?.email ?? ""} onChange={() => undefined} hint="Your sign-in email cannot be changed here." disabled /><Field label="About you" value={profile?.about ?? ""} onChange={(value) => setProfile((current) => current ? { ...current, about: value } : current)} error={fieldErrors.about} multiline required maxLength={500} /><ErrorBanner message={error} />{notice && <SuccessBanner message={notice} />}<button className="rounded-xl bg-emerald-800 px-5 py-3 font-semibold text-white hover:bg-emerald-900 disabled:opacity-60" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button></form></div></div>;
 }
 
@@ -727,6 +765,25 @@ function ErrorBanner({ message }: { message: string }) {
 
 function SuccessBanner({ message }: { message: string }) {
   return <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status"><Check size={17} />{message}</div>;
+}
+
+function LoadFailure({
+  title = "Couldn't load this data",
+  message,
+  onRetry,
+}: {
+  title?: string;
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="mx-auto mt-8 max-w-xl rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-sm" role="alert">
+      <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-rose-50 text-rose-700"><CircleHelp size={21} /></div>
+      <h2 className="mt-4 text-lg font-semibold text-slate-900">{title}</h2>
+      <p className="mt-2 text-sm leading-6 text-slate-600">{message}</p>
+      <button className="mt-5 rounded-xl bg-emerald-800 px-5 py-3 font-semibold text-white hover:bg-emerald-900" onClick={onRetry} type="button">Retry</button>
+    </div>
+  );
 }
 
 function NotFoundPage() {

@@ -18,14 +18,14 @@ public interface ContactRepository extends JpaRepository<Contact, Integer> {
             where c.user.id = :userId
               and (:favoritesOnly = false or c.favorite = true)
               and (:tag is null or concat(',', lower(coalesce(c.tags, '')), ',')
-                    like concat('%,', concat(lower(:tag), ',%')))
+                    like concat('%,', concat(lower(:tag), ',%')) escape '!')
               and (:query is null
-                   or lower(c.contactName) like concat('%', lower(:query), '%')
-                   or lower(coalesce(c.secondName, '')) like concat('%', lower(:query), '%')
-                   or lower(coalesce(c.phone, '')) like concat('%', lower(:query), '%')
-                   or lower(coalesce(c.work, '')) like concat('%', lower(:query), '%')
-                   or lower(coalesce(c.description, '')) like concat('%', lower(:query), '%')
-                   or lower(coalesce(c.tags, '')) like concat('%', lower(:query), '%'))
+                   or lower(c.contactName) like concat('%', lower(:query), '%') escape '!'
+                   or lower(coalesce(c.secondName, '')) like concat('%', lower(:query), '%') escape '!'
+                   or lower(coalesce(c.phone, '')) like concat('%', lower(:query), '%') escape '!'
+                   or lower(coalesce(c.work, '')) like concat('%', lower(:query), '%') escape '!'
+                   or lower(coalesce(c.description, '')) like concat('%', lower(:query), '%') escape '!'
+                   or lower(coalesce(c.tags, '')) like concat('%', lower(:query), '%') escape '!')
             """)
     List<Contact> searchForUser(
             @Param("userId") int userId,

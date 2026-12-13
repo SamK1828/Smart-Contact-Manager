@@ -3,6 +3,7 @@ package com.smart.controller;
 import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -65,7 +66,17 @@ public class AuthApiController {
         user.setEnabled(true);
         user.setRole("ROLE_USER");
         user.setImageUrl("default.png");
-        return ApiUserResponse.from(userRepository.save(user));
+        try {
+            return ApiUserResponse.from(userRepository.saveAndFlush(user));
+        } catch (DataIntegrityViolationException exception) {
+            if (userRepository.existsByEmailIgnoreCase(email)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "An account with this email already exists.",
+                        exception);
+            }
+            throw exception;
+        }
     }
 
     record CsrfResponse(String token) {
